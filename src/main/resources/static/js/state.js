@@ -5,9 +5,12 @@ var tab = 'stock';
 var loaded = false;      // первое состояние получено
 var loadError = null;    // текст ошибки первой загрузки
 function emptyState() {
+
     return { offset: 0, items: [], list: [], log: { surprise: [], reminders: 0, prevented: 0 }, fresh: [] };
 }
 var S = emptyState();
+var settings = null;
+var VAPID_PUBLIC_KEY = '';
 
 // Авторизация
 var user = null;         // {id, email} или null
@@ -50,4 +53,32 @@ function byId(id) {
 
 function listById(id) {
     return S.list.filter(function (l) { return l.id === id; })[0];
+}
+// Настройки пользователя: GET /api/settings (пока бэка нет — null, не падает)
+function loadSettings() {
+    if (!user) return;
+
+
+    // ВРЕМЕННАЯ ЗАГЛУШКА (пока бэк не готов)
+
+   /* settings = {
+        notif_enabled: true,
+        daily_limit: 5,
+        quiet_start: '22:00',
+        quiet_end: '08:00',
+        push_subscribed: false,
+        // Тестовый публичный ключ VAPID (чтобы кнопка "Включить" не падала сразу)
+        push_public_key: 'BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U'
+    };
+
+    VAPID_PUBLIC_KEY = settings.push_public_key;
+    render();КОД*/
+
+
+    // ОРИГИНАЛЬНЫЙ КОД (раскомментировать, когда бэк будет готов)
+    API.getSettings().then(function (s) {
+        settings = s;
+        if (s && s.push_public_key) VAPID_PUBLIC_KEY = s.push_public_key;
+        render();
+    }).catch(function () { settings = null; render(); });
 }

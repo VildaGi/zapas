@@ -44,5 +44,32 @@ var API = {
     clearList: function ()         { return apiFetch('/list/clear', { method: 'POST' }); },
     log:       function (body)     { return apiFetch('/log', { method: 'POST', body: body }); },
     setOffset: function (offset)   { return apiFetch('/time', { method: 'POST', body: { offset: offset } }); },
-    reset:     function ()         { return apiFetch('/reset', { method: 'POST' }); }
+    reset:     function ()         { return apiFetch('/reset', { method: 'POST' }); },
+    // Настройки
+  getSettings:   function ()     { return apiFetch('/settings'); },
+    patchSettings: function (body) { return apiFetch('/settings', { method: 'PATCH', body: body }); },
+/*getSettings: function () {
+        return Promise.resolve({
+            notif_enabled: true,
+            daily_limit: 5,
+            quiet_start: '22:00',
+            quiet_end: '08:00',
+            push_subscribed: false,
+            push_public_key: 'BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U'
+        });
+    },*/
+    patchSettings: function () {
+        return Promise.resolve();
+    },
+    // Push
+    pushPublicKey: function ()     { return apiFetch('/push/public-key'); },
+    pushSubscribe: function (sub)  { return apiFetch('/push/subscribe',   { method: 'POST', body: sub }); },
+    pushUnsubscribe: function (ep) { return apiFetch('/push/unsubscribe', { method: 'POST', body: { endpoint: ep } }); },
+
+    // Приглашения
+    invite:        function ()     { return apiFetch('/invitations', { method: 'POST' }); },
+    acceptInvite:  function (tok)  { return apiFetch('/invitations/' + encodeURIComponent(tok) + '/accept', { method: 'POST' }); },
+
+    // Домохозяйства (если бэк добавит)
+    setActiveHousehold: function (id) { return apiFetch('/auth/me', { method: 'PATCH', body: { activeHouseholdId: id } }); },
 };

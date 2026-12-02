@@ -4,6 +4,21 @@ document.addEventListener('submit', handleSubmit);
 document.addEventListener('input', handleInput);
 document.addEventListener('click', handleChips);
 
+document.addEventListener('change', function (e) {
+    if (e.target.id !== 'hh-select') return;
+    var id = e.target.value;
+    API.setActiveHousehold(id).then(function (u) {
+        user = u;
+        return refresh();
+    }).catch(function (e) { toast('Ошибка: ' + e.message); });
+});
+
+if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js').catch(function (e) {
+        console.warn('SW не зарегистрирован', e);
+    });
+}
+
 // клик по чипу не должен отправлять форму
 document.addEventListener('click', function (e) {
     var b = e.target.closest('.chips button');
@@ -17,6 +32,11 @@ document.querySelectorAll('nav button').forEach(function (b) {
         render();
     };
 });
+var inviteMatch = location.pathname.match(/^\/invite\/([^/]+)$/);
+if (inviteMatch) {
+    try { sessionStorage.setItem('inviteToken', inviteMatch[1]); } catch (e) {}
+
+}
 
 // Узнаём, есть ли действующая сессия: да → грузим данные, нет → форма входа
 function boot() {

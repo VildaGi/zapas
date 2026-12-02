@@ -11,6 +11,11 @@ function notifyFresh(names) {
 // Вход выполнен (или сессия найдена при загрузке страницы)
 function startSession(u) {
     user = u;
+       user.households = [
+            { id: 'h1', name: 'Мой дом' },
+            { id: 'h2', name: 'Дом партнёра' }
+        ];
+        user.activeHouseholdId = 'h1';
     authChecked = true;
     authError = '';
     legacyChecked = false;
@@ -21,6 +26,21 @@ function startSession(u) {
     loadError = null;
     render();
     refresh();
+    loadSettings();
+    // Принятие приглашения, если пришли по ссылке /invite/:token
+        var tok = null;
+        try { tok = sessionStorage.getItem('inviteToken'); } catch (e) {}
+        if (tok) {
+            try { sessionStorage.removeItem('inviteToken'); } catch (e) {}
+            API.acceptInvite(tok).then(function () {
+                toast('Вы присоединились к дому');
+                history.replaceState({}, '', '/');
+                return refresh();
+            }).catch(function (e) {
+                toast('Не удалось принять приглашение: ' + e.message);
+                history.replaceState({}, '', '/');
+            });
+        }
 }
 
 // Выход или истёкшая сессия: ничего от прошлого пользователя на экране не остаётся
@@ -95,6 +115,14 @@ function refresh(silent) {
         }
     });
 }
+function loadSettings() {
+    if (!user) return;
+    API.getSettings().then(function (s) {
+        settings = s;
+        if (s.push_public_key) VAPID_PUBLIC_KEY = s.push_public_key;
+        render();
+    }).catch(function () { settings = null; });
+}
 
 // Выполнить запрос, который возвращает состояние; onOk вызывается после успеха.
 function act(promise, msg, onOk) {
@@ -129,7 +157,7 @@ function formDetails(f) {
     };
 }
 
-// ---------- формы (data-f на <form>) ----------
+//  формы (data-f на <form>)
 function handleSubmit(e) {
     var f = e.target;
     var kind = f.dataset && f.dataset.f;
@@ -162,6 +190,19 @@ function handleSubmit(e) {
         var n = f.n.value.trim();
         if (n) act(API.addItem({ name: n, total: +f.d.value || 30 }));
     }
+    if (kind === 'settings') {
+        var f = e.target;
+        var vals = {
+            notif_enabled: f.notif_enabled.checked,
+            daily_limit: +f.daily_limit.value || 0,
+            quiet_start: f.quiet_start.value || '22:00',
+            quiet_end: f.quiet_end.value || '08:00'
+        };
+        act(API.patchSettings(vals), 'Настройки сохранены', function () {
+            if (settings) Object.assign(settings, vals);
+        });
+        return;
+    }
 
     if (kind === 'add-list') {
         var t = f.n.value.trim();
@@ -186,7 +227,58 @@ function handleSubmit(e) {
         act(API.patchList(id, { name: ln, details: formDetails(f) }), 'Сохранено', function () { edit = null; });
     }
 }
+function urlBase64ToUint8Array(base64String) {
+    var padding = '='.repeat((4 - base64String.length % 4) % 4);
+    var base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+    var raw = atob(base64);
+    var arr = new Uint8Array(raw.length);
+    for (var i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i);
+    return arr;
+}
 
+function enablePush() {
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+        toast('Браузер не поддерживает push');
+        return;
+    }
+    Notification.requestPermission().then(function (perm) {
+        if (perm !== 'granted') { toast('Уведомления не разрешены'); return; }
+        return navigator.serviceWorker.ready.then(function (reg) {
+            return reg.pushManager.getSubscription().then(function (sub) {
+                if (sub) return sub;
+                return reg.pushManager.subscribe({
+                    userVisibleOnly: true,
+                    applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
+                });
+            });
+        }).then(function (sub) {
+            return API.pushSubscribe(sub.toJSON()).then(function () {
+                if (settings) settings.push_subscribed = true;
+                toast('Уведомления включены');
+                render();
+            });
+        });
+    }).catch(function (e) {
+        toast('Не удалось включить: ' + e.message);
+    });
+}
+
+function disablePush() {
+    navigator.serviceWorker.ready.then(function (reg) {
+        return reg.pushManager.getSubscription();
+    }).then(function (sub) {
+        if (!sub) return;
+        return API.pushUnsubscribe(sub.endpoint).then(function () {
+            return sub.unsubscribe();
+        }).then(function () {
+            if (settings) settings.push_subscribed = false;
+            toast('Уведомления отключены');
+            render();
+        });
+    }).catch(function (e) {
+        toast('Ошибка: ' + e.message);
+    });
+}
 // ---------- клики по data-a ----------
 function handleClick(e) {
     var b = e.target.closest('[data-a]');
@@ -240,14 +332,25 @@ function handleClick(e) {
             break;
 
         case 'notif':
-            try {
-                Notification.requestPermission().then(function (p) {
-                    toast(p === 'granted' ? 'Уведомления включены' : 'Уведомления недоступны');
-                });
-            } catch (x) {
-                toast('Уведомления недоступны в этом браузере');
-            }
-            break;
+                   if (settings && settings.push_subscribed) disablePush();
+                   else enablePush();
+                   break;
+
+        case 'notif-off':
+                   disablePush();
+                   break;
+
+        case 'invite':
+                   API.invite().then(function (r) {
+                       var url = r.url || (location.origin + '/invite/' + r.token);
+                       if (navigator.clipboard) {
+                           navigator.clipboard.writeText(url);
+                           toast('Ссылка скопирована: ' + url);
+                       } else {
+                           prompt('Скопируйте ссылку:', url);
+                       }
+                   }).catch(function (e) { toast('Не удалось создать приглашение: ' + e.message); });
+                   break;
 
         case 'reset':
             if (confirm('Удалить все данные?')) act(API.reset());

@@ -42,6 +42,7 @@ function render() {
     if (tab === 'stock') o = renderStock(h, s);
     if (tab === 'list') o = renderList(h, s);
     if (tab === 'stats') o = renderStats(h, s);
+    if (tab === 'settings') o = renderSettings(h, s);
     v.innerHTML = o;
 }
 
@@ -233,7 +234,47 @@ function unitOpts(sel) {
         return '<option' + (u === sel ? ' selected' : '') + '>' + u + '</option>';
     }).join('');
 }
-
+function renderSettings(h, s) {
+var o = '';
+if (user && user.households && user.households.length > 1) {
+    o += '<div class="termbox ef">' +
+        '<div class="q">Активный дом</div>' +
+        '<select id="hh-select">' +
+        user.households.map(function (hh) {
+            return '<option value="' + hh.id + '"' +
+                (hh.id === user.activeHouseholdId ? ' selected' : '') + '>' +
+                esc(hh.name) + '</option>';
+        }).join('') +
+        '</select></div>';
+}
+    h.textContent = 'Настройки';
+    s.textContent = 'Уведомления и напоминания';
+    if (!settings) {
+        o += '<div class="empty">Загрузка настроек…</div>';
+        return o;
+    }
+    o += '<form class="termbox ef" data-f="settings">' +
+        '<div class="row"><label><input type="checkbox" name="notif_enabled"' +
+        (settings.notif_enabled ? ' checked' : '') + '> Уведомления включены</label></div>' +
+        '<div class="q">Не больше скольких уведомлений в день</div>' +
+        '<input name="daily_limit" type="number" min="0" max="50" value="' + (settings.daily_limit || 3) + '">' +
+        '<div class="q">Тихие часы (не слать в это время)</div>' +
+        '<div class="r">' +
+        '<input name="quiet_start" type="time" value="' + esc(settings.quiet_start || '22:00') + '">' +
+        '<span>—</span>' +
+        '<input name="quiet_end" type="time" value="' + esc(settings.quiet_end || '08:00') + '">' +
+        '</div>' +
+        '<div class="acts">' +
+        (settings.push_subscribed
+            ? '<button type="button" data-a="notif-off">Отключить уведомления</button>'
+            : '<button type="button" data-a="notif">Включить уведомления</button>') +
+        '<button class="p" type="submit">Сохранить</button>' +
+        '</div></form>' +
+        '<div class="acts"><button type="button" data-a="invite">Пригласить партнёра</button></div>' +
+        '<p class="note">Лимит и тихие часы применяет сервер при фоновой проверке. ' +
+        'Кнопка «Включить уведомления» подписывает этот браузер на push.</p>';
+    return o;
+}
 // Форма входа / регистрации
 function renderAuth(h, s, v) {
     var reg = authMode === 'register';
