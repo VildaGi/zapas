@@ -11,25 +11,31 @@ class ListDetailsTest {
 
     @Test
     void emptyInputGivesDefaults() {
-        ListDetails d = ListDetails.normalize(null, null, "  ");
+        ListDetails d = ListDetails.normalize(null, null, "  ", null, " ");
         assertNull(d.quantity());
         assertNull(d.note());
+        assertNull(d.price());
+        assertNull(d.store());
         assertEquals("шт", d.unit());
     }
 
     @Test
-    void trimsNoteAndKeepsValidUnit() {
-        ListDetails d = ListDetails.normalize(new BigDecimal("1.5"), " кг ", " зелёные ");
+    void trimsTextAndKeepsValidValues() {
+        ListDetails d = ListDetails.normalize(new BigDecimal("1.5"), " кг ", " зелёные ",
+                new BigDecimal("2.99"), " Lidl ");
         assertEquals(new BigDecimal("1.5"), d.quantity());
         assertEquals("кг", d.unit());
         assertEquals("зелёные", d.note());
+        assertEquals(new BigDecimal("2.99"), d.price());
+        assertEquals("Lidl", d.store());
     }
 
     @Test
     void rejectsBadInput() {
-        assertThrows(IllegalArgumentException.class, () -> ListDetails.normalize(BigDecimal.ZERO, "шт", null));
-        assertThrows(IllegalArgumentException.class, () -> ListDetails.normalize(new BigDecimal("-1"), "шт", null));
-        assertThrows(IllegalArgumentException.class, () -> ListDetails.normalize(null, "бочка", null));
-        assertThrows(IllegalArgumentException.class, () -> ListDetails.normalize(null, "шт", "x".repeat(201)));
+        assertThrows(IllegalArgumentException.class, () -> ListDetails.normalize(BigDecimal.ZERO, "шт", null, null, null));
+        assertThrows(IllegalArgumentException.class, () -> ListDetails.normalize(null, "бочка", null, null, null));
+        assertThrows(IllegalArgumentException.class, () -> ListDetails.normalize(null, "шт", "x".repeat(201), null, null));
+        assertThrows(IllegalArgumentException.class, () -> ListDetails.normalize(null, "шт", null, new BigDecimal("-1"), null));
+        assertThrows(IllegalArgumentException.class, () -> ListDetails.normalize(null, "шт", null, null, "x".repeat(101)));
     }
 }

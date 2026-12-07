@@ -70,6 +70,13 @@ public class ApiController {
         return state.snapshot();
     }
 
+    /** «Не уточнять срок»: больше не предлагать это значение. */
+    @PostMapping("/items/{id}/suggestion/dismiss")
+    public Dto.State dismissSuggestion(@PathVariable UUID id) {
+        stock.dismissSuggestion(id);
+        return state.snapshot();
+    }
+
     // ---- список покупок ----
 
     @PostMapping("/list")

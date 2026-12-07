@@ -4,9 +4,11 @@ import com.zapas.context.CurrentContext;
 import com.zapas.domain.ListItem;
 import com.zapas.domain.NotFoundException;
 import com.zapas.domain.StockItem;
+import com.zapas.domain.Suggestion;
 import com.zapas.domain.StockMath;
 import com.zapas.repo.EventRepository;
 import com.zapas.repo.ListRepository;
+import com.zapas.repo.PurchaseRepository;
 import com.zapas.repo.StockRepository;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -27,15 +29,18 @@ public class StockService {
     private final ListRepository lists;
     private final EventRepository events;
     private final PurchaseService purchases;
+    private final PurchaseRepository purchaseRepo;
 
     public StockService(CurrentContext ctx, AppClock clock, StockRepository stock, ListRepository lists,
-                        EventRepository events, PurchaseService purchases) {
+                        EventRepository events, PurchaseService purchases,
+                        PurchaseRepository purchaseRepo) {
         this.ctx = ctx;
         this.clock = clock;
         this.stock = stock;
         this.lists = lists;
         this.events = events;
         this.purchases = purchases;
+        this.purchaseRepo = purchaseRepo;
     }
 
     @Transactional
@@ -110,6 +115,15 @@ public class StockService {
         if (!lists.existsOpenForStock(id)) {
             lists.insert(lists.defaultListId(h, ctx.userId()), it.productId(), id, it.name(), "sudden", ctx.userId());
         }
+    }
+
+    /** «Не уточнять»: запоминаем предложенный срок, чтобы не предлагать его снова. */
+    @Transactional
+    public void dismissSuggestion(UUID id) {
+        UUID h = ctx.householdId();
+        StockItem it = require(h, id);
+        Integer suggested = Suggestion.compute(purchaseRepo.recentByProduct(h).get(it.productId()), it.total(), null);
+        if (suggested != null) stock.setDismissedSuggestion(h, id, suggested);
     }
 
     private StockItem require(UUID h, UUID id) {

@@ -60,3 +60,5 @@ nav[hidden]{display:none}
 .userbar button{min-height:32px;padding:4px 10px;font-size:13px}
 .err{background:var(--badbg);color:var(--bad);border-radius:8px;padding:8px 10px;font-size:14px}
 button:disabled{opacity:.6;cursor:default}
+.hint.sug{background:var(--warnbg);border-radius:8px;padding:6px 8px}
+input[type=search]{width:100%}

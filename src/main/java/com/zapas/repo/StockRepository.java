@@ -4,6 +4,8 @@ import com.zapas.domain.StockItem;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
+import java.util.HashMap;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.RowMapper;
@@ -91,6 +93,35 @@ public class StockRepository {
                 .param("notified", Db.ts(it.notifiedAt()))
                 .param("id", it.id()).param("h", h)
                 .update();
+    }
+
+    /** Помечает «напоминание показано», только если его ещё не показывали: защита от гонки запроса и фоновой задачи. */
+    public int markNotified(UUID h, UUID id, Instant at) {
+        return jdbc.sql("""
+                update stock_items set notified_at = :at, updated_at = now()
+                 where id = :id and household_id = :h and notified_at is null
+                """)
+                .param("at", Db.ts(at)).param("id", id).param("h", h).update();
+    }
+
+    /** Значения подсказки «уточнить срок», которые пользователь уже отклонил. */
+    public Map<UUID, Integer> dismissedSuggestions(UUID h) {
+        Map<UUID, Integer> m = new HashMap<>();
+        jdbc.sql("""
+                select id, suggestion_dismissed from stock_items
+                 where household_id = :h and is_active and suggestion_dismissed is not null
+                """)
+                .param("h", h)
+                .query((rs, i) -> {
+                    m.put(rs.getObject("id", UUID.class), rs.getInt("suggestion_dismissed"));
+                    return 0;
+                }).list();
+        return m;
+    }
+
+    public void setDismissedSuggestion(UUID h, UUID id, int value) {
+        jdbc.sql("update stock_items set suggestion_dismissed = :v where id = :id and household_id = :h")
+                .param("v", value).param("id", id).param("h", h).update();
     }
 
     /** Мягкое удаление: stock_movements ссылаются на stock_items с on delete restrict. */

@@ -29,3 +29,11 @@ app:
   cors-allowed-origins: ${APP_CORS_ORIGINS:}
   # Сколько дней живёт сессия после входа
   session-days: ${APP_SESSION_DAYS:30}
+  # Web Push (VAPID). Если ключи не заданы, сервер сам создаст пару при первом запуске и сохранит в БД.
+  # Сгенерировать свои: npx web-push generate-vapid-keys
+  push-public-key: ${PUSH_PUBLIC_KEY:}
+  push-private-key: ${PUSH_PRIVATE_KEY:}
+  # Контакт для push-сервисов: mailto:вы@пример.рф или https://ваш-сайт
+  push-subject: ${PUSH_SUBJECT:mailto:zapas@example.com}
+  # Фоновая проверка напоминаний и отправка push раз в минуту
+  scheduler-enabled: ${APP_SCHEDULER_ENABLED:true}

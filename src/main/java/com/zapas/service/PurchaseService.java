@@ -34,7 +34,7 @@ public class PurchaseService {
     public void recordListPurchase(UUID h, ListItem li, Instant now) {
         lists.setPurchased(li.id(), ctx.userId(), now);
         purchases.insert(h, li.productId(), li.id(), li.name(), props.defaultCurrency(),
-                ctx.userId(), now, "list");
+                ctx.userId(), now, "list", li.details());
         events.insert(h, ctx.userId(), li.stockItemId(), li.id(), "item_purchased",
                 Map.of("source", li.source()), now);
     }

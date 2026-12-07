@@ -48,21 +48,25 @@ public class ShoppingListService {
     }
 
     /**
-     * PATCH /list/{id}: переименование, количество/единица/заметка и/или отметка «куплено» (чекбокс).
-     * Если details передан, он заменяет количество, единицу и заметку целиком (null очищает поле).
+     * PATCH /list/{id}: переименование, количество/единица/заметка/цена/магазин и/или отметка «куплено» (чекбокс).
+     * Если details передан, он заменяет все эти поля целиком (null очищает поле).
      */
     @Transactional
     public void patch(UUID id, String name, Boolean done, Requests.ListDetails details) {
         UUID h = ctx.householdId();
         Instant now = clock.now(h);
-        ListItem li = require(h, id);
+        ListItem current = require(h, id);
 
         if (name != null) {
             lists.rename(id, requireName(name));
         }
         if (details != null) {
-            lists.updateDetails(id, normalize(details));
+            ListDetails d = normalize(details);
+            lists.updateDetails(id, d);
+            if (current.done()) purchaseRepo.updateByListItem(id, d);   // цена/магазин/количество уже купленной позиции
         }
+        // после обновления деталей перечитываем позицию: покупка должна записать актуальные цену и магазин
+        ListItem li = details != null ? require(h, id) : current;
         if (done == null || done == li.done()) return;
 
         if (done) {
@@ -99,7 +103,8 @@ public class ShoppingListService {
     }
 
     private static ListDetails normalize(Requests.ListDetails d) {
-        return d == null ? ListDetails.EMPTY : ListDetails.normalize(d.quantity(), d.unit(), d.note());
+        return d == null ? ListDetails.EMPTY
+                : ListDetails.normalize(d.quantity(), d.unit(), d.note(), d.price(), d.store());
     }
 
     private static String requireName(String name) {

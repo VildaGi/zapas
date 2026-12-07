@@ -5,9 +5,17 @@ var tab = 'stock';
 var loaded = false;      // первое состояние получено
 var loadError = null;    // текст ошибки первой загрузки
 function emptyState() {
+
     return { offset: 0, items: [], list: [], log: { surprise: [], reminders: 0, prevented: 0 }, fresh: [] };
 }
 var S = emptyState();
+var settings = null;       // настройки уведомлений с сервера (GET /api/settings)
+var VAPID_PUBLIC_KEY = '';
+
+// История покупок (вкладка «История»)
+var hist = { q: '', itemId: null, itemName: '', items: [], hasMore: false, loading: false, loaded: false, error: null };
+var histReq = 0;           // номер запроса: устаревшие ответы отбрасываем
+var histTimer = null;
 
 // Авторизация
 var user = null;         // {id, email} или null
@@ -50,4 +58,29 @@ function byId(id) {
 
 function listById(id) {
     return S.list.filter(function (l) { return l.id === id; })[0];
+}
+
+// Сколько целых дней назад (с учётом тестового сдвига времени) и подпись для интерфейса
+function agoText(ms) {
+    var d = Math.floor((now() - ms) / DAY);
+    if (d <= 0) return 'сегодня';
+    if (d === 1) return 'вчера';
+    return d + ' ' + plural(d) + ' назад';
+}
+
+// Деньги в валюте сервера
+function money(v, currency) {
+    if (v === null || v === undefined) return '';
+    var cur = currency || (settings && settings.currency) || 'EUR';
+    try {
+        return new Intl.NumberFormat('ru-RU', { style: 'currency', currency: cur }).format(v);
+    } catch (e) {
+        return v + ' ' + cur;
+    }
+}
+
+function resetHistory() {
+    histReq++;
+    clearTimeout(histTimer);
+    hist = { q: '', itemId: null, itemName: '', items: [], hasMore: false, loading: false, loaded: false, error: null };
 }

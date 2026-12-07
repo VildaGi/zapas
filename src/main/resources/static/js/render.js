@@ -41,7 +41,9 @@ function render() {
     var o = '';
     if (tab === 'stock') o = renderStock(h, s);
     if (tab === 'list') o = renderList(h, s);
+    if (tab === 'history') o = renderHistory(h, s);
     if (tab === 'stats') o = renderStats(h, s);
+    if (tab === 'settings') o = renderSettings(h, s);
     v.innerHTML = o;
 }
 
@@ -94,8 +96,10 @@ function renderStock(h, s) {
             (d <= 0 ? 'закончился' : 'ещё ' + d + ' ' + plural(d)) +
             '</span><button class="edit" data-a="edit" data-id="' + i.id + '">✎ Изменить</button></span></div>' +
             '<div class="bar"><i style="width:' + pct + '%"></i></div>' +
+            stockHints(i) +
             '<div class="acts">' +
             '<button class="p" data-a="bought" data-id="' + i.id + '">Купил</button>' +
+            '<button data-a="hist" data-id="' + i.id + '">История</button>' +
             '<button data-a="share" data-id="' + i.id + '">Поделиться</button>' +
             '<button class="d" data-a="sudden" data-id="' + i.id + '">Закончилось внезапно</button>' +
             '<button data-a="del" data-id="' + i.id + '" aria-label="Удалить">✕</button>' +
@@ -106,6 +110,22 @@ function renderStock(h, s) {
         'Напоминание придёт за несколько дней до конца срока.</p>' +
         '<p class="note">«Закончилось внезапно» — отметьте, если товар кончился раньше, ' +
         'чем вы ожидали. Это главный сигнал для проверки гипотезы.</p>';
+    return o;
+}
+
+// Под полосой запаса: когда покупали, сколько стоило, и подсказка уточнить срок
+function stockHints(i) {
+    var o = '';
+    var bits = [];
+    if (i.lastPurchasedAt) bits.push('куплено ' + agoText(i.lastPurchasedAt));
+    if (i.lastPrice !== null && i.lastPrice !== undefined) bits.push('в прошлый раз ' + money(i.lastPrice));
+    if (bits.length) o += '<div class="hint">' + esc(bits.join(' · ')) + '</div>';
+    if (i.suggested) {
+        o += '<div class="hint sug">По вашим покупкам хватает примерно на <b>' + i.suggested + ' ' +
+            plural(i.suggested) + '</b> (сейчас ' + i.total + '). ' +
+            '<button class="edit" data-a="suggest-apply" data-id="' + i.id + '">Уточнить срок</button> ' +
+            '<button class="edit" data-a="suggest-dismiss" data-id="' + i.id + '">Не надо</button></div>';
+    }
     return o;
 }
 
@@ -136,6 +156,7 @@ function renderList(h, s) {
         '<select name="u" aria-label="Единица">' + unitOpts('') + '</select>' +
         '<input name="c" placeholder="Заметка, например «зелёные»">' +
         '</div>' +
+        priceStoreRow(null) +
         '<button class="p">Добавить в список</button>' +
         '</form>';
 
@@ -155,6 +176,7 @@ function renderList(h, s) {
             '<span class="t">' + esc(l.name) +
             (m.q ? ' — ' + m.q + ' ' + esc(m.u || '') : '') +
             (m.c ? '<br><span class="tag">' + esc(m.c) + '</span>' : '') +
+            listPriceTag(l) +
             (l.from === 'reminder' ? '<br><span class="tag">добавлено по напоминанию</span>' : '') +
             '</span>' +
             '<button class="edit" data-a="editl" data-id="' + l.id + '">✎ Изменить</button>' +
@@ -168,9 +190,30 @@ function renderList(h, s) {
             '</div>';
     }
 
-    o += '<p class="note">Совместный список в реальном времени — следующий шаг после ' +
-        'проверки гипотезы. Пока список отправляется текстом в любой мессенджер.</p>';
+    o += '<p class="note">Список общий для всех участников дома. Цена и магазин попадают в историю покупок, ' +
+        'а в следующий раз подскажем, сколько товар стоил.</p>';
     return o;
+}
+
+// Цена и магазин позиции (l = null для новой)
+function priceStoreRow(l) {
+    var price = l && l.price !== null && l.price !== undefined ? l.price : '';
+    return '<div class="r">' +
+        '<input name="p" type="number" min="0" step="0.01" value="' + price + '" ' +
+        'placeholder="Цена" aria-label="Цена" style="flex:0 0 90px">' +
+        '<input name="s" value="' + esc(l && l.store ? l.store : '') + '" placeholder="Магазин" maxlength="100">' +
+        '</div>';
+}
+
+// Цена, магазин и «в прошлый раз» под названием позиции
+function listPriceTag(l) {
+    var bits = [];
+    if (l.price !== null && l.price !== undefined) bits.push(money(l.price));
+    if (l.store) bits.push(esc(l.store));
+    if (!l.done && (l.price === null || l.price === undefined) && l.lastPrice !== null && l.lastPrice !== undefined) {
+        bits.push('в прошлый раз ' + money(l.lastPrice));
+    }
+    return bits.length ? '<br><span class="tag">' + bits.join(' · ') + '</span>' : '';
 }
 
 function editListForm(l) {
@@ -183,6 +226,7 @@ function editListForm(l) {
         '<select name="u">' + unitOpts(m.u || '') + '</select>' +
         '<input name="c" value="' + esc(m.c || '') + '" placeholder="Заметка">' +
         '</div>' +
+        priceStoreRow(l) +
         '<div class="acts">' +
         '<button class="p">Сохранить</button>' +
         '<button type="button" data-a="cancel">Отмена</button>' +
@@ -221,7 +265,6 @@ function renderStats(h, s) {
         'гипотеза подтверждается. Если после напоминаний их почти нет, решение работает.</div></div>';
 
     o += '<div class="acts">' +
-        '<button data-a="notif">Включить уведомления</button>' +
         '<button data-a="day">Сдвинуть время на +1 день (тест)</button>' +
         '<button class="d" data-a="reset">Сбросить данные</button>' +
         '</div>';
@@ -233,7 +276,50 @@ function unitOpts(sel) {
         return '<option' + (u === sel ? ' selected' : '') + '>' + u + '</option>';
     }).join('');
 }
-
+function renderSettings(h, s) {
+var o = '';
+if (user && user.households && user.households.length > 1) {
+    o += '<div class="termbox ef">' +
+        '<div class="q">Активный дом</div>' +
+        '<select id="hh-select">' +
+        user.households.map(function (hh) {
+            return '<option value="' + hh.id + '"' +
+                (hh.id === user.activeHouseholdId ? ' selected' : '') + '>' +
+                esc(hh.name) + '</option>';
+        }).join('') +
+        '</select></div>';
+}
+    h.textContent = 'Настройки';
+    s.textContent = 'Уведомления и напоминания';
+    if (!settings) {
+        o += '<div class="empty">Загрузка настроек…</div>';
+        return o;
+    }
+    o += '<form class="termbox ef" data-f="settings">' +
+        '<div class="row"><label><input type="checkbox" name="notif_enabled"' +
+        (settings.notif_enabled ? ' checked' : '') + '> Уведомления включены</label></div>' +
+        '<div class="q">Не больше скольких уведомлений в день</div>' +
+        '<input name="daily_limit" type="number" min="1" max="50" value="' + (settings.daily_limit || 5) + '">' +
+        '<div class="q">Тихие часы (не слать в это время)</div>' +
+        '<div class="r">' +
+        '<input name="quiet_start" type="time" value="' + esc(settings.quiet_start || '22:00') + '">' +
+        '<span>—</span>' +
+        '<input name="quiet_end" type="time" value="' + esc(settings.quiet_end || '08:00') + '">' +
+        '</div>' +
+        '<div class="acts">' +
+        (settings.push_subscribed
+            ? '<button type="button" data-a="notif-off">Отключить уведомления</button>'
+            : '<button type="button" data-a="notif">Включить уведомления</button>') +
+        '<button class="p" type="submit">Сохранить</button>' +
+        '</div></form>' +
+        '<div class="acts"><button type="button" data-a="invite">Пригласить партнёра</button></div>' +
+        '<p class="note">Сервер сам проверяет запасы раз в минуту и присылает push, даже когда приложение закрыто. ' +
+        'Лимит и тихие часы считаются по вашему времени' +
+        (settings.timezone ? ' (' + esc(settings.timezone) + ')' : '') + '. ' +
+        'Уведомления, пришедшие в тихие часы, отправим после их окончания. ' +
+        '«Пригласить партнёра» создаёт одноразовую ссылку на 7 дней: по ней человек попадёт в ваш дом.</p>';
+    return o;
+}
 // Форма входа / регистрации
 function renderAuth(h, s, v) {
     var reg = authMode === 'register';
@@ -255,4 +341,51 @@ function renderAuth(h, s, v) {
         '<p class="note" style="text-align:center">' +
         (reg ? 'Уже есть аккаунт? ' : 'Нет аккаунта? ') +
         '<button class="edit" data-a="authmode">' + (reg ? 'Войти' : 'Зарегистрироваться') + '</button></p>';
+}
+
+// История покупок: поиск по названию и список
+function renderHistory(h, s) {
+    h.textContent = 'История покупок';
+    s.textContent = hist.itemId ? 'Покупки одного товара' : 'Всё, что покупали в доме';
+    return '<div class="termbox ef">' +
+        '<input id="hist-q" type="search" placeholder="Поиск по названию" value="' + esc(hist.q) + '" ' +
+        'autocomplete="off" aria-label="Поиск по истории">' +
+        (hist.itemId
+            ? '<div class="hint">Только: <b>' + esc(hist.itemName) + '</b> ' +
+            '<button class="edit" data-a="hist-clear">Показать все</button></div>'
+            : '') +
+        '</div><div id="hist-list">' + historyListHtml() + '</div>';
+}
+
+// Перерисовывает только список, чтобы поле поиска не теряло фокус
+function renderHistoryList() {
+    var box = document.getElementById('hist-list');
+    if (box && tab === 'history') box.innerHTML = historyListHtml();
+}
+
+function historyListHtml() {
+    if (hist.error) {
+        return '<div class="empty">Не удалось загрузить историю:<br>' + esc(hist.error) + '</div>';
+    }
+    if (!hist.loaded && hist.loading) return '<div class="empty">Загрузка…</div>';
+    if (!hist.items.length) {
+        return '<div class="empty">' + (hist.q.trim()
+            ? 'Ничего не найдено по запросу «' + esc(hist.q.trim()) + '».'
+            : 'Покупок пока нет. Они появятся, когда вы нажмёте «Купил» или отметите позицию в списке.') + '</div>';
+    }
+    var o = hist.items.map(function (p) {
+        var qty = p.quantity !== null && p.quantity !== undefined && !(p.quantity === 1 && p.unit === 'шт')
+            ? ' — ' + p.quantity + ' ' + esc(p.unit || '') : '';
+        var bits = [new Date(p.at).toLocaleDateString('ru-RU')];
+        if (p.price !== null && p.price !== undefined) bits.push(esc(money(p.price, p.currency)));
+        if (p.store) bits.push(esc(p.store));
+        if (user && p.buyer && p.buyer !== user.email) bits.push('купил(а) ' + esc(p.buyer));
+        return '<div class="item"><div class="row"><span class="name">' + esc(p.name) + qty + '</span></div>' +
+            '<div class="hint">' + bits.join(' · ') + '</div></div>';
+    }).join('');
+    if (hist.hasMore) {
+        o += '<div class="acts"><button data-a="hist-more"' + (hist.loading ? ' disabled' : '') + '>' +
+            (hist.loading ? 'Загрузка…' : 'Показать ещё') + '</button></div>';
+    }
+    return o;
 }

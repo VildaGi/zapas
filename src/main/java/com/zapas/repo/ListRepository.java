@@ -16,7 +16,7 @@ public class ListRepository {
     private static final String SELECT = """
             select li.id, li.name, (li.status = 'purchased') as done,
                    li.stock_item_id, li.product_id, li.source,
-                   li.quantity, li.unit, li.note
+                   li.quantity, li.unit, li.note, li.price, li.store_name
               from list_items li
               join shopping_lists sl on sl.id = li.list_id
              where sl.household_id = :h and not sl.is_archived and li.status <> 'cancelled'
@@ -29,7 +29,8 @@ public class ListRepository {
             rs.getObject("stock_item_id", UUID.class),
             rs.getObject("product_id", UUID.class),
             rs.getString("source"),
-            new ListDetails(rs.getBigDecimal("quantity"), rs.getString("unit"), rs.getString("note")));
+            new ListDetails(rs.getBigDecimal("quantity"), rs.getString("unit"), rs.getString("note"),
+                    rs.getBigDecimal("price"), rs.getString("store_name")));
 
     private final JdbcClient jdbc;
 
@@ -73,23 +74,26 @@ public class ListRepository {
                        ListDetails d) {
         return jdbc.sql("""
                 insert into list_items(list_id, product_id, stock_item_id, name, source, added_by,
-                                       quantity, unit, note)
-                values (:l, :p, :s, :n, :src, :u, :q, :un, :note)
+                                       quantity, unit, note, price, store_name)
+                values (:l, :p, :s, :n, :src, :u, :q, :un, :note, :price, :store)
                 returning id
                 """)
                 .param("l", listId).param("p", productId).param("s", stockItemId)
                 .param("n", name).param("src", source).param("u", userId)
                 .param("q", d.quantity()).param("un", d.unit()).param("note", d.note())
+                .param("price", d.price()).param("store", d.store())
                 .query(UUID.class).single();
     }
 
     public void updateDetails(UUID id, ListDetails d) {
         jdbc.sql("""
                 update list_items
-                   set quantity = :q, unit = :un, note = :note, updated_at = now()
+                   set quantity = :q, unit = :un, note = :note, price = :price, store_name = :store,
+                       updated_at = now()
                  where id = :id
                 """)
-                .param("q", d.quantity()).param("un", d.unit()).param("note", d.note()).param("id", id)
+                .param("q", d.quantity()).param("un", d.unit()).param("note", d.note())
+                .param("price", d.price()).param("store", d.store()).param("id", id)
                 .update();
     }
 

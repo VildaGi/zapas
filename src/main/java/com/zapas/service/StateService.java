@@ -2,9 +2,11 @@ package com.zapas.service;
 
 import com.zapas.context.CurrentContext;
 import com.zapas.domain.NotFoundException;
+import com.zapas.domain.Suggestion;
 import com.zapas.repo.EventRepository;
 import com.zapas.repo.HouseholdRepository;
 import com.zapas.repo.ListRepository;
+import com.zapas.repo.PurchaseRepository;
 import com.zapas.repo.StockRepository;
 import com.zapas.web.Dto;
 import java.math.BigDecimal;
@@ -30,9 +32,11 @@ public class StateService {
     private final ListRepository lists;
     private final EventRepository events;
     private final HouseholdRepository households;
+    private final PurchaseRepository purchases;
 
     public StateService(CurrentContext ctx, AppClock clock, ReminderService reminders, StockRepository stock,
-                        ListRepository lists, EventRepository events, HouseholdRepository households) {
+                        ListRepository lists, EventRepository events, HouseholdRepository households,
+                        PurchaseRepository purchases) {
         this.ctx = ctx;
         this.clock = clock;
         this.reminders = reminders;
@@ -40,21 +44,34 @@ public class StateService {
         this.lists = lists;
         this.events = events;
         this.households = households;
+        this.purchases = purchases;
     }
 
     @Transactional
     public Dto.State snapshot() {
         UUID h = ctx.householdId();
         Instant now = clock.now(h);
-        List<String> fresh = reminders.check(h, now);
+        List<String> fresh = reminders.check(h, now, ctx.userId());
+
+        Map<UUID, List<Instant>> history = purchases.recentByProduct(h);
+        Map<UUID, Integer> dismissed = stock.dismissedSuggestions(h);
+        PurchaseRepository.LastPrices prices = purchases.lastPrices(h);
 
         List<Dto.Item> items = stock.findActive(h).stream()
-                .map(i -> new Dto.Item(i.id(), i.name(), i.total(), i.start().toEpochMilli(), i.thr(),
-                        i.notifiedAt() != null))
+                .map(i -> {
+                    List<Instant> bought = history.get(i.productId());
+                    return new Dto.Item(i.id(), i.name(), i.total(), i.start().toEpochMilli(), i.thr(),
+                            i.notifiedAt() != null,
+                            bought == null || bought.isEmpty() ? null : bought.get(0).toEpochMilli(),
+                            Suggestion.compute(bought, i.total(), dismissed.get(i.id())),
+                            plain(prices.find(i.productId(), i.name())));
+                })
                 .toList();
         List<Dto.ListEntry> list = lists.findAll(h).stream()
                 .map(l -> new Dto.ListEntry(l.id(), l.name(), l.done(), l.stockItemId(), l.source(),
-                        plain(l.details().quantity()), l.details().unit(), l.details().note()))
+                        plain(l.details().quantity()), l.details().unit(), l.details().note(),
+                        plain(l.details().price()), l.details().store(),
+                        plain(prices.find(l.productId(), l.name()))))
                 .toList();
         Dto.Log log = new Dto.Log(events.surprises(h),
                 events.count(h, "reminder_shown"),
